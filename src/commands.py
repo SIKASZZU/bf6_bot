@@ -276,6 +276,7 @@ async def display_commands(interaction: discord.Interaction):
 @bot.tree.command(name='linked', description=f'Display linked members.')
 @app_commands.describe(member='Discord member')
 async def display_links(interaction: discord.Interaction, member: discord.Member = None):
+    await interaction.response.defer()
     embeds = await messages._build_linked_message(interaction.guild, helper.load_data(), member)
     kwargs = {"view": helper.EmbedPager(embeds)} if len(embeds) > 1 else {}
     await messages.send_interaction_message(interaction, embeds[0], **kwargs)
@@ -283,6 +284,7 @@ async def display_links(interaction: discord.Interaction, member: discord.Member
 
 @bot.tree.command(name='unlinked', description=f'Display unlinked members.')
 async def display_unlinks(interaction: discord.Interaction):
+    await interaction.response.defer()
     embeds = await messages._build_unlinked_message(interaction.guild, helper.load_data())
     kwargs = {"view": helper.EmbedPager(embeds)} if len(embeds) > 1 else {}
     await messages.send_interaction_message(interaction, content=embeds[0], **kwargs)

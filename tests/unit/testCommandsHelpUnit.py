@@ -12,6 +12,9 @@ class FakeGuild:
     async def fetch_member(self, member_id):
         return None  # simulate no cached members for this test
 
+    def get_member(self, member_id):
+        return None
+
 class FakeMember:
     def __init__(self, id, name):
         self.id = id
@@ -25,6 +28,9 @@ class FakeGuildWithMember(FakeGuild):
         self._member = member
 
     async def fetch_member(self, member_id):
+        return self._member if member_id == self._member.id else None
+
+    def get_member(self, member_id):
         return self._member if member_id == self._member.id else None
 
 def _embed_text(embeds) -> str:

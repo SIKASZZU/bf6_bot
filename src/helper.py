@@ -172,6 +172,12 @@ async def on_app_command_error(interaction: discord.Interaction, error: app_comm
             **kwargs
         )
 
+    # Interaction expired (>3s without a response): replying again would only raise another 404
+    original = getattr(error, "original", None)
+    if isinstance(original, discord.NotFound) and original.code == 10062:
+        log(interaction.guild, f"Interaction expired in command '{interaction.command.name if interaction.command else '?'}'")
+        return
+
     if isinstance(error, WrongChannelError):
         await send_error(f"This command can only be used in <#{error.channel_id}>.")
         return

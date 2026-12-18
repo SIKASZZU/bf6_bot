@@ -149,10 +149,9 @@ async def _build_linked_message(guild: discord.Guild, data: dict, member: discor
         rows.append((entry.get("name", "<Unknown>"), str(entry.get("career_rank", "<Missing>")), entry.get("rank_name", "<Missing>")))
     else:
         for discord_id, entry in server_data.items():
-            try:
-                label = (await guild.fetch_member(int(discord_id))).name
-            except Exception:
-                label = f"<left> ({discord_id})"
+            # Cache lookup (members intent): one API call per member was too slow for the 3s interaction window
+            cached = guild.get_member(int(discord_id))
+            label = cached.name if cached else f"<left> ({discord_id})"
             rows.append((label, entry.get("name", "<Unknown>"), str(entry.get("career_rank", "<Missing>")), entry.get("rank_name", "<Missing>")))
 
     FIRST_COL_MIN = 12
@@ -176,8 +175,7 @@ async def _build_unlinked_message(guild: discord.Guild, data: dict) -> list[disc
     server_data = data.get(str(guild.id))
 
     lines = []
-    guild_members = [m async for m in guild.fetch_members()]
-    for member in guild_members:
+    for member in guild.members:
         if member.bot:
             continue
 
