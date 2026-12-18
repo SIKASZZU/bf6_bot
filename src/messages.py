@@ -148,10 +148,10 @@ async def _build_linked_message(guild: discord.Guild, data: dict, member: discor
         entry = server_data.get(str(member.id))
         rows.append((entry.get("name", "<Unknown>"), str(entry.get("career_rank", "<Missing>")), entry.get("rank_name", "<Missing>")))
     else:
+        # One paginated listing (1000 members/request) instead of one fetch per linked member; bot keeps no member cache
+        names = {str(m.id): m.name async for m in guild.fetch_members()}
         for discord_id, entry in server_data.items():
-            # Cache lookup (members intent): one API call per member was too slow for the 3s interaction window
-            cached = guild.get_member(int(discord_id))
-            label = cached.name if cached else f"<left> ({discord_id})"
+            label = names.get(discord_id, f"<left> ({discord_id})")
             rows.append((label, entry.get("name", "<Unknown>"), str(entry.get("career_rank", "<Missing>")), entry.get("rank_name", "<Missing>")))
 
     FIRST_COL_MIN = 12
@@ -175,7 +175,8 @@ async def _build_unlinked_message(guild: discord.Guild, data: dict) -> list[disc
     server_data = data.get(str(guild.id))
 
     lines = []
-    for member in guild.members:
+    guild_members = [m async for m in guild.fetch_members()]
+    for member in guild_members:
         if member.bot:
             continue
 

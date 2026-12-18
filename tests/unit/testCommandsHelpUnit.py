@@ -12,8 +12,9 @@ class FakeGuild:
     async def fetch_member(self, member_id):
         return None  # simulate no cached members for this test
 
-    def get_member(self, member_id):
-        return None
+    async def fetch_members(self):
+        return
+        yield
 
 class FakeMember:
     def __init__(self, id, name):
@@ -30,8 +31,8 @@ class FakeGuildWithMember(FakeGuild):
     async def fetch_member(self, member_id):
         return self._member if member_id == self._member.id else None
 
-    def get_member(self, member_id):
-        return self._member if member_id == self._member.id else None
+    async def fetch_members(self):
+        yield self._member
 
 def _embed_text(embeds) -> str:
     """Flattens one Embed or a list of Embeds into searchable plain text."""
