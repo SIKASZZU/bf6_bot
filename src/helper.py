@@ -496,6 +496,31 @@ async def _query_member_stats(
     return None, None, None
 
 
+async def _search_member_ids(name: str, session: aiohttp.ClientSession) -> tuple[str | None, str | None]:
+    """Looks up (nucleus_id, player_id) via EA's player search. Used when gametools' own name
+    index doesn't know the player, which makes every name-only bf6 query return "Player not found"."""
+    API_URL = f"{API_URL_SEARCH}?{urlencode({'name': name})}"
+    for attempt in range(1, API_MAX_RETRIES + 1):
+        try:
+            async with session.get(API_URL) as response:
+                if response.status != 200:
+                    raise Exception(f"HTTP {response.status}")
+                results = await response.json()
+            break
+        except Exception:
+            if attempt < API_MAX_RETRIES:
+                await asyncio.sleep(1)
+    else:
+        return None, None
+
+    # search is fuzzy; only trust an exact (case-insensitive) name match.
+    # a successful search with no match is final, so it is not retried.
+    for r in results if isinstance(results, list) else []:
+        if str(r.get('personaName', '')).casefold() == name.casefold():
+            return r.get('userId'), r.get('personaId')
+    return None, None
+
+
 async def _update_member(guild: discord.Guild, member: discord.Member, session: aiohttp.ClientSession):
     """
     Updates a single member's Discord rank roles based on their linked external game stats.
@@ -546,6 +571,12 @@ async def _update_member(guild: discord.Guild, member: discord.Member, session: 
     nucleus_id = stored_nucleus or nucleus_id
     player_id  = stored_player  or player_id
     name       = current_name   or name
+
+    # profile needs both ids when the name isn't in gametools' index
+    if not (nucleus_id and player_id):
+        found_nucleus, found_player = await _search_member_ids(name, session)
+        nucleus_id = nucleus_id or found_nucleus
+        player_id  = player_id  or found_player
 
     if not (stats := await _query_member_profile(guild, session, name, platform, nucleus_id, player_id)):
         # log(guild, fail_msg := f"⚠️ Data fetch failed. If link is correct, do not stress, API failure.")

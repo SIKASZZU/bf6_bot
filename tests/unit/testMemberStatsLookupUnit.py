@@ -57,11 +57,60 @@ class TestMemberStatsLookup(unittest.IsolatedAsyncioTestCase):
             patch("src.helper.load_data", return_value={"123": {"456": {"name": "Player"}}}), \
             patch("src.helper.get_player_entry", return_value={"name": "Player"}), \
             patch("src.helper._query_member_stats", new=AsyncMock(return_value=(None, None, None))), \
+            patch("src.helper._search_member_ids", new=AsyncMock(return_value=(None, None))), \
             patch("src.helper._query_member_profile", new=AsyncMock(return_value=None)) as fetch_stats:
             result = await helper._update_member(guild, member, session)
 
         fetch_stats.assert_awaited_once_with(guild, session, "Player", "EA", None, None)
         self.assertFalse(result["success"])
+
+    async def test_update_uses_search_ids_when_name_not_indexed(self):
+        guild = FakeGuild()
+        member = FakeMember()
+        session = object()
+
+        with patch("src.helper.bot.wait_until_ready", new=AsyncMock()), \
+            patch("src.helper.load_data", return_value={"123": {"456": {"name": "Player"}}}), \
+            patch("src.helper.get_player_entry", return_value={"name": "Player"}), \
+            patch("src.helper._query_member_stats", new=AsyncMock(return_value=(None, None, None))), \
+            patch("src.helper._search_member_ids", new=AsyncMock(return_value=("111", "222"))), \
+            patch("src.helper._query_member_profile", new=AsyncMock(return_value=None)) as fetch_stats:
+            await helper._update_member(guild, member, session)
+
+        fetch_stats.assert_awaited_once_with(guild, session, "Player", "EA", "111", "222")
+
+    async def test_search_only_accepts_exact_name_match(self):
+        class Resp:
+            status = 200
+            def __init__(self, data): self.data = data
+            async def json(self): return self.data
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+
+        class Session:
+            def __init__(self, data): self.data = data
+            def get(self, url): return Resp(self.data)
+
+        results = [
+            {"personaName": "RealMyztX", "userId": "1", "personaId": "2"},
+            {"personaName": "realmyzt", "userId": "3", "personaId": "4"},
+        ]
+        self.assertEqual(await helper._search_member_ids("RealMyzt", Session(results)), ("3", "4"))
+        self.assertEqual(await helper._search_member_ids("RealMyzt", Session(results[:1])), (None, None))
+        with patch("src.helper.asyncio.sleep", new=AsyncMock()):
+            self.assertEqual(await helper._search_member_ids("RealMyzt", FakeSession()), (None, None))
+
+        class FlakySession(Session):
+            calls = 0
+            def get(self, url):
+                FlakySession.calls += 1
+                if FlakySession.calls == 1:
+                    raise OSError("transient")
+                return Resp(self.data)
+
+        with patch("src.helper.asyncio.sleep", new=AsyncMock()):
+            self.assertEqual(await helper._search_member_ids("RealMyzt", FlakySession(results)), ("3", "4"))
+        self.assertEqual(FlakySession.calls, 2)
 
 
 if __name__ == "__main__":

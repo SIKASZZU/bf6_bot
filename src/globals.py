@@ -28,6 +28,7 @@ bot.remove_command('help')
 
 API_URL_PROFILE = 'https://api.gametools.network/bf6/profile/'
 API_URL_STATS = 'https://api.gametools.network/bf6/stats/'
+API_URL_SEARCH = 'https://api.gametools.network/bfglobal/search/'
 
 def build_api_url(name: str, pf: str, nucleus_id: str, player_id: str) -> str:
     # default params
