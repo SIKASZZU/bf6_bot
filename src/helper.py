@@ -661,20 +661,22 @@ async def _run_guild_update(guild: discord.Guild, on_progress=None, only_report_
     log(guild, f"[START AUTOMATIC UPDATE] Total linked: {len(linked_member_ids)} member{'' if len(linked_member_ids)==1 else 's'}.")
     async with aiohttp.ClientSession() as session:
         for idx, member_id in enumerate(linked_member_ids):
-            member = await guild.fetch_member(int(member_id))
+            member = None
 
             try:
+                # raises NotFound if the member left while the bot was offline
+                member = await guild.fetch_member(int(member_id))
                 return_value: dict = await _update_member(guild, member, session)
                 member_update_msg = _build_update_summary(return_value)
 
                 if not return_value['success']:
-                    raise Exception(f'❌ Failed `{member if member else member_id}`: {return_value['value']}')
+                    raise Exception(return_value['value'])
 
                 if not only_report_changes or _has_rank_change(return_value):
                     player_update_summary_list.append(f'\n{member_update_msg}')
 
             except Exception as e:
-                log(guild, summary := f'{e}')
+                log(guild, summary := f'❌ Failed `{member if member else member_id}`: {e}')
                 failed_player_updates_summary_list.append(f'\n{summary}')
 
             if on_progress:

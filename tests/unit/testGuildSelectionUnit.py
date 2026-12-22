@@ -1,5 +1,8 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
+
+import discord
 
 import src.helper as helper
 
@@ -141,6 +144,24 @@ class TestGuildSelection(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update_member.await_count, 2)
         self.assertTrue(update_result["success"])
         self.assertNotIn("boom", update_result["value"])
+
+    async def test_run_guild_update_continues_when_a_member_has_left(self):
+        bob = FakeMember(2, "Bob")
+        guild = FakeGuild(111)
+        not_found = discord.NotFound(
+            SimpleNamespace(status=404, reason="Not Found"), {"code": 10007, "message": "Unknown Member"})
+        guild.fetch_member = AsyncMock(side_effect=[not_found, bob])
+
+        with patch("src.helper.load_data", return_value={"111": {"1": {}, "2": {}}}), \
+            patch("src.helper.check_guild_requirements", return_value={"ok": True, "issues": []}), \
+            patch("src.helper.aiohttp.ClientSession", return_value=DummySession()), \
+            patch("src.helper._update_member", new=AsyncMock(return_value={"success": True, "value": "ok"})) as update_member:
+            result = await helper._run_guild_update(guild)
+
+        update_member.assert_awaited_once()
+        self.assertIs(update_member.await_args.args[1], bob)
+        self.assertIn("`1`", result["failed_player_updates_summary_list"])
+        self.assertIn("Unknown Member", result["failed_player_updates_summary_list"])
 
     async def test_run_guild_update_reports_completed_attempts(self):
         guild = FakeGuild(111, [FakeMember(1, "Alice"), FakeMember(2, "Bob")])
