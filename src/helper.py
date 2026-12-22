@@ -307,8 +307,8 @@ async def on_member_remove(member: discord.Member):
 
 async def _query_member_profile(guild: discord.Guild, session: aiohttp.ClientSession, name: str, platform: str, nucleus_id: str, player_id: str):
     """Hits the bf6 profile endpoint for a single player and returns the parsed JSON, or None.
-    Retries transient failures up to API_MAX_RETRIES times. "Player not found" is treated as
-    permanent (bad name/platform) and fails immediately without retrying."""
+    Retries every failure up to API_MAX_RETRIES times, including "Player not found": gametools
+    is flaky and can return it for players that exist."""
 
     last_error = None
     PROFILE_QUERY_URL = build_api_url(name, platform, nucleus_id, player_id)
@@ -509,7 +509,8 @@ async def _search_member_ids(name: str, session: aiohttp.ClientSession) -> tuple
             break
         except Exception:
             if attempt < API_MAX_RETRIES:
-                await asyncio.sleep(1)
+                # the search endpoint returns 503 in bursts that outlast a fixed 1s delay
+                await asyncio.sleep(2 ** attempt)
     else:
         return None, None
 
@@ -651,7 +652,7 @@ async def _run_guild_update(guild: discord.Guild, on_progress=None, only_report_
     if not check["ok"]:
         fail_msg = "❌ [ERROR STARTING AUTOMATIC UPDATE]: " + " | ".join(check["issues"])
         log(guild, fail_msg)
-        return {'success': False, 'value': fail_msg}
+        return {'success': False, 'value': '', 'failed_player_updates_summary_list': fail_msg}
 
     player_update_summary_list: list = []
     failed_player_updates_summary_list: list = []

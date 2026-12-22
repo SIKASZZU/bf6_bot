@@ -161,6 +161,21 @@ class TestGuildSelection(unittest.IsolatedAsyncioTestCase):
             [call(1, 2, False), call(2, 2, True)],
         )
 
+    async def test_loop_reports_failed_requirements_to_channel(self):
+        guild = FakeGuild(111)
+
+        with patch("src.helper.bot.wait_until_ready", new=AsyncMock()), \
+            patch("src.helper.bot.get_guild", return_value=guild), \
+            patch("src.helper.bot.get_channel", return_value=FakeChannel(999)), \
+            patch("src.helper.load_config", return_value={"111": {"channel_id": 999}}), \
+            patch("src.helper.check_guild_requirements", return_value={"ok": False, "issues": ["Missing role(s)"]}), \
+            patch("src.helper.messages._send_embed_to_channel", new=AsyncMock()) as send:
+            await helper._make_guild_update_loop(111, 3).coro()
+
+        embed = send.await_args.args[1][0]
+        self.assertIn("❌", embed.title)
+        self.assertIn("Missing role(s)", embed.description)
+
 
 if __name__ == "__main__":
     unittest.main()
